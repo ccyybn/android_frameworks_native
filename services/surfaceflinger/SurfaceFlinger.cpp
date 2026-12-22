@@ -1139,6 +1139,23 @@ void SurfaceFlinger::initBootProperties() {
         // Reset and (if needed) start BootAnimation.
         property_set("service.bootanim.exit", "0");
         property_set("service.bootanim.progress", "0");
+        // Device specific: on the OnePlus 15T the first frames are drawn before the
+        // vendor display stack has programmed the DPU, which makes them look washed
+        // out.  The device tree sets ro.bootanim.delay_ms (3000 ms, measured: 2750 ms
+        // still washed out, 2875 ms correct) and the animation is simply started that
+        // much later.  Unset/0 keeps the stock behaviour.
+        // ro.bootanim.delay_ms is baked into the device tree; the persist variant is a
+        // runtime override that keeps the fix testable by adb before the vendor image
+        // (which carries the ro property) is flashed.
+        int32_t bootanimDelayMs = base::GetIntProperty("ro.bootanim.delay_ms"s, -1);
+        if (bootanimDelayMs < 0) {
+            bootanimDelayMs = base::GetIntProperty("persist.sys.sf.bootanim_delay_ms"s, 0);
+        }
+        constexpr int32_t kBootanimDelayCapMs = 8000;   // fuse
+        if (bootanimDelayMs > kBootanimDelayCapMs) bootanimDelayMs = kBootanimDelayCapMs;
+        if (bootanimDelayMs > 0) {
+            usleep(static_cast<useconds_t>(bootanimDelayMs) * 1000);
+        }
         property_set("ctl.start", "bootanim");
     }
 }
